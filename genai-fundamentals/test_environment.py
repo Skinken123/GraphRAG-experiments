@@ -50,6 +50,8 @@ class TestEnvironment(unittest.TestCase):
         
         try:
             models = llm.models.list()
+            #for model in models.data:
+                #print(model.id)
         except AuthenticationError as e:
             models = None
         self.assertIsNotNone(
@@ -81,7 +83,7 @@ class TestEnvironment(unittest.TestCase):
                 msg = "Neo4j database query failed. Check the NEO4J_DATABASE value in .env file."
                 
         except Exception as e:
-            msg = "Neo4j verify connection failed. Check the NEO4J_URI, NEO4J_USERNAME, and NEO4J_PASSWORD values in .env file."
+            msg = f"Neo4j verify connection failed. Check the NEO4J_URI, NEO4J_USERNAME, and NEO4J_PASSWORD values in .env file. ERROR: {e}"
             
         driver.close()
 
