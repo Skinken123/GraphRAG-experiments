@@ -50,8 +50,8 @@ class TestEnvironment(unittest.TestCase):
         
         try:
             models = llm.models.list()
-            #for model in models.data:
-                #print(model.id)
+            for model in models.data:
+                print(model.id)
         except AuthenticationError as e:
             models = None
         self.assertIsNotNone(
@@ -69,9 +69,9 @@ class TestEnvironment(unittest.TestCase):
         from neo4j import GraphDatabase
 
         driver = GraphDatabase.driver(
-            os.getenv('NEO4J_URI'),
-            auth=(os.getenv('NEO4J_USERNAME'), 
-                  os.getenv('NEO4J_PASSWORD'))
+            os.environ['NEO4J_URI'],
+            auth=(os.environ['NEO4J_USERNAME'], 
+                  os.environ['NEO4J_PASSWORD'])
         )
         try:
             driver.verify_connectivity()
