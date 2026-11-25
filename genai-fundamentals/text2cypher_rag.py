@@ -8,10 +8,10 @@ from neo4j_graphrag.generation import GraphRAG
 
 # Connect to Neo4j database
 driver = GraphDatabase.driver(
-    os.getenv("NEO4J_URI"), 
+    os.environ["NEO4J_URI"], 
     auth=(
-        os.getenv("NEO4J_USERNAME"), 
-        os.getenv("NEO4J_PASSWORD")
+        os.environ["NEO4J_USERNAME"], 
+        os.environ["NEO4J_PASSWORD"]
     )
 )
 
