@@ -1,24 +1,21 @@
-# 07 · Query your graph and explain the answers
+# 07 · Prove a two-hop answer
 
-**Deliverable:** Saved, parameterized Cypher queries with expected outputs, one end-to-end run from raw text and PDF, and an example answer backed by source locations. Start in Browser, then run the same query shapes from your Python driver.
+**Open [lesson_07_queries.py](labs/lesson_07_queries.py).** From `kg-fundamentals/labs`, run `python lesson_07_queries.py`. Predict the volunteers, then replace `PEOPLE` with your first query.
 
-## Core queries to write
+**Build the capstone graph** with your completed labs and a fresh local practice graph. The PDF **replaces**, not supplements, the text update. Don't mix track runs or erase your Lesson 02 graph.
 
-1. For the project selected by the caller, list its volunteers once each; test with a project that doesn't exist as well.
-2. For a volunteer selected by the caller, return the project and the organization that operates it. Show the path in Browser to check relationship directions.
-3. Return the project's current venue. Confirm that a hypothetical venue from the sources is not returned as current.
-4. Count distinct volunteers per project without inflating results when you join multiple evidence records.
-5. For one fact or one multi-hop answer, return the relevant source excerpts and locator(s). For a multi-hop answer, cite evidence for each edge. Verify one citation directly in the underlying PDF or text file.
+```sh
+python lesson_05_extract.py --dataset pdf --track rules
+python lesson_06_compare.py ../work/lab-output/pdf-rules.json
+```
 
-Write the expected answer before running each query. Compare your output with the [evaluation key](fixtures/evaluation-key.md). Decide how an absent answer is shown; don't let a consumer mistake missing evidence for proof that something is false.
+Inspect the preview. Once it contains the clinic facts and supporting mentions, opt in to loading and replaying that **same** payload:
 
-## Capstone: From files to answers
+```sh
+python lesson_04_writer.py --db --preview ../work/lab-output/pdf-rules.json
+python lesson_07_queries.py --db
+```
 
-Using your chosen track, start from an empty practice graph and ingest the text announcement plus the PDF update, loading only facts extracted from the raw documents. Show one multi-hop answer and its citations, then replay the saved payload to demonstrate no duplicate facts or evidence. Finally, try a small new text or selectable-text PDF you may use. If it describes a different domain, explain which schema or extraction rules you'd change instead of expecting the clinic schema to fit everything.
+Fill in one query per run: `PEOPLE` → `PLACE` → `COUNT` → `CITED_PATH`. Finish by opening Jon's cited PDF page and checking the two excerpts actually support the two hops. Missing Jon? Inspect the saved candidates before changing the query.
 
-## Optional: Recreate the course's GraphRAG patterns
-
-- **Text-to-Cypher:** Compare your schema and examples with [`text2cypher_rag.py`](../genai-fundamentals/text2cypher_rag.py). Ask a model for candidate read queries and compare them with your known-good Cypher. Manually review and run only safe, bounded read queries; don't wire automatic execution of model-generated Cypher to the practice writer account.
-- **Vector + graph:** Compare [`vector_retriever.py`](../genai-fundamentals/vector_retriever.py) and [`vector_cypher_rag.py`](../genai-fundamentals/vector_cypher_rag.py). Instead of embedding movie plots, consider embedding source chunks. Link the matching chunks to evidence and facts, then traverse from them to answer a question. Check the index dimensions against your embedding model and keep the direct Cypher answers as a baseline. See the [Neo4j GraphRAG Python docs](https://neo4j.com/docs/neo4j-graphrag-python/current/).
-
-**If stuck:** Run each hop separately before joining them. If the answer is right but the rows multiply, count evidence per fact separately from counting distinct people.
+[Cypher patterns](https://neo4j.com/docs/cypher-manual/current/patterns/) · Optional next experiment: compare your direct queries to the [earlier GraphRAG retriever](../genai-fundamentals/vector_cypher_rag.py).

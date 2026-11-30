@@ -31,3 +31,5 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+# Generated KG lab previews and evaluation runs
+/kg-fundamentals/work/lab-output/
