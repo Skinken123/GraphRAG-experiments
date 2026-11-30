@@ -1,3 +1,7 @@
+= New!
+
+Im doing my own testing and experiments after completing the Neo4j tutorial course below.
+
 = Neo4j & Generative AI Fundamentals
 
 This repository accompanies the link:https://graphacademy.neo4j.com/courses/genai-fundamentals/[Neo4 & Generative AI Fundamentals course^] on link:https://graphacademy.neo4j.com[GraphAcademy^].
