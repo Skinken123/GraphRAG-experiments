@@ -2,6 +2,8 @@
 
 Im doing my own testing and experiments after completing the Neo4j tutorial course below.
 
+link:kg-fundamentals/README.md[Knowledge Graph Fundamentals] is a follow-up workshop for running Neo4j locally and building a queryable graph from text and PDFs.
+
 = Neo4j & Generative AI Fundamentals
 
 This repository accompanies the link:https://graphacademy.neo4j.com/courses/genai-fundamentals/[Neo4 & Generative AI Fundamentals course^] on link:https://graphacademy.neo4j.com[GraphAcademy^].
