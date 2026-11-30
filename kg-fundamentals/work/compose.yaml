@@ -1,0 +1,15 @@
+name: neo4j-server
+services:
+  neo4j:
+    image: neo4j:2026.10.2
+    volumes:
+      - neo4j-data:/data
+    environment:
+      - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD}
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    restart: no
+
+volumes:
+  neo4j-data:
