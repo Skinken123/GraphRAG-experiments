@@ -36,13 +36,13 @@ class Mention:
 
     @property
     def fact(self):
-        c = self.claim
-        return c.subject, c.predicate, c.object  # canonical names within this small schema
+        claim = self.claim
+        return claim.subject, claim.predicate, claim.object  # canonical names within this small schema
 
 
 def checkpoints(*steps):
-    for n, step in enumerate(steps, 1):
-        print(f'\n{n}. {step.__doc__}')
+    for step_number, step in enumerate(steps, 1):
+        print(f'\n{step_number}. {step.__doc__}')
         try:
             step()
         except NotImplementedError as exc:
@@ -57,11 +57,11 @@ def practice_driver():
     from dotenv import dotenv_values
     from neo4j import GraphDatabase
 
-    cfg = dotenv_values(COURSE / 'work' / '.env', interpolate=False)
-    uri = cfg.get('NEO4J_URI') or ''
+    settings = dotenv_values(COURSE / 'work' / '.env', interpolate=False)
+    uri = settings.get('NEO4J_URI') or ''
     if urlparse(uri).hostname not in {'localhost', '127.0.0.1', '::1'}:
         raise ValueError('Set a loopback NEO4J_URI in kg-fundamentals/work/.env')
-    return GraphDatabase.driver(uri, auth=(cfg['NEO4J_USERNAME'], cfg['NEO4J_PASSWORD']))
+    return GraphDatabase.driver(uri, auth=(settings['NEO4J_USERNAME'], settings['NEO4J_PASSWORD']))
 
 
 def dataset_files(dataset):

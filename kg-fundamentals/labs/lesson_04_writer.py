@@ -1,129 +1,150 @@
-"""Mission: one arrow, two receipts. Default run is offline; --db opts into writes."""
-import json
+"""Validate one proposed fact, then save it and its source in Neo4j."""
 import argparse
-from pathlib import Path
+import json
 from dataclasses import replace
+from pathlib import Path
 
-from lab_support import Candidate, Chunk, Mention, checkpoints, practice_driver, dataset_files, unpack
+from lab_support import Candidate, Chunk, Mention, checkpoints, dataset_files, practice_driver, unpack
 
+# predicate (relationship name) -> (required subject type, required object type)
 SCHEMA = {'RUNS': ('Organization', 'Project'), 'VOLUNTEERS_AT': ('Person', 'Project'),
           'MEETS_AT': ('Project', 'Place')}
 
 
-def rejection(m: Mention) -> str | None:
-    c = m.claim
-    # TODO 1: reject empty/non-string fields, unknown predicate, wrong endpoint types,
-    # and quotes not in m.source.text. Return a short reason, or None if valid.
-    raise NotImplementedError('rejection: check schema, direction and literal quote')
+def rejection(mention: Mention) -> str | None:
+    """Return None if the claim passes every check; otherwise return a reason string."""
+    claim = mention.claim
+    # A Mention pairs a proposed relationship (claim) with the Chunk it came from (source).
+    # TODO 1: replace the raise below. Don't raise an exception for an invalid claim.
+    #   1. Check all six Candidate fields: subject_type, subject, predicate, object_type,
+    #      object, quote. Each must be a string with at least one non-whitespace character.
+    #   2. Is claim.predicate a key in SCHEMA? If not, return e.g. 'unknown predicate'.
+    #   3. Compare (claim.subject_type, claim.object_type) to SCHEMA[claim.predicate].
+    #      For RUNS, Organization -> Project is valid; Project -> Organization is not.
+    #   4. Is claim.quote an exact substring of mention.source.text? Don't strip the quote
+    #      for this check. If it isn't there, return e.g. 'quote not found in source'.
+    # Return None only after all four checks pass. No database or printing here.
+    raise NotImplementedError('rejection: return a reason for the first failed check, or None')
 
 
-def parameters(m: Mention):
-    c = m.claim
-    fact = json.dumps(m.fact, ensure_ascii=False)
-    # TODO 2: add eid = JSON of [fact, doc, locator, quote]. Two receipts for
-    # the same arrow must share fact but have different evidence IDs.
-    return dict(sid=f'{c.subject_type}:{c.subject}', oid=f'{c.object_type}:{c.object}',
-                subject=c.subject, object=c.object, fact=fact, doc=m.source.doc,
-                locator=m.source.locator, quote=c.quote)
+def parameters(mention: Mention) -> dict:
+    """Build the dictionary of values that store() will bind to Cypher's $parameters."""
+    claim = mention.claim
+    fact_key = json.dumps(mention.fact, ensure_ascii=False)  # subject name, predicate, object name
+    values = dict(subject_id=f'{claim.subject_type}:{claim.subject}',
+                  object_id=f'{claim.object_type}:{claim.object}',
+                  subject_name=claim.subject, object_name=claim.object, fact_key=fact_key,
+                  document_name=mention.source.doc, locator=mention.source.locator, quote=claim.quote)
+    # TODO 2: add one entry named 'evidence_id' before returning values. Its value must be
+    # a JSON string encoding [fact_key, document_name, locator, quote] from this dictionary.
+    # Same claim on line:1 and line:4 -> same fact_key, different evidence_id values.
+    return values
 
 
-def store(tx, m: Mention):
-    """Called ONLY after validation. A tx is one open database transaction."""
-    c = m.claim
-    subject_type, object_type = SCHEMA[c.predicate]
+def store(transaction, mention: Mention):
+    """Save ONE validated mention using the supplied transaction. Return nothing."""
+    claim = mention.claim
+    subject_type, object_type = SCHEMA[claim.predicate]
     query = f'''
-        MERGE (s:LabEntity:{subject_type} {{id: $sid}}) SET s.name = $subject
-        // TODO 3a: do the same for (o) using object_type, $oid and $object.
-        // TODO 3b: MERGE the directed arrow of type {c.predicate}; SET r.fact = $fact.
-        // TODO 3c: MERGE (e:LabEvidence) by $eid. SET fact, doc, locator and quote.
+        MERGE (subject:LabEntity:{subject_type} {{id: $subject_id}}) SET subject.name = $subject_name
+        // TODO 3a: repeat the line above for the object node. Use {object_type}, $object_id, $object_name.
+        // TODO 3b: MERGE a relationship of type {claim.predicate} FROM subject TO object.
+        // Give the relationship a variable name, then SET its fact property to $fact_key.
+        // TODO 3c: MERGE a LabEvidence node by id = $evidence_id. SET its fact, doc, locator,
+        // and quote properties from $fact_key, $document_name, $locator, and $quote.
     '''
-    # Double braces inside f-strings give Cypher a literal property map.
-    # Remove the stop below after completing the three lines above.
-    raise NotImplementedError('store: finish the MERGE statement')
-    tx.run(query, parameters(m)).consume()
+    # Keep labels/types in the f-string (already validated); keep all data in $parameters.
+    # In the Python source, use double braces around Cypher property maps, as above.
+    # Delete the raise when the query is ready. The next line executes all clauses together.
+    raise NotImplementedError('store: complete the object, relationship and evidence clauses')
+    transaction.run(query, parameters(mention)).consume()
 
 
+# Provided loader and checkpoints. You only edit the three functions above.
 def load(session, mentions):
     for label in ('LabEntity', 'LabEvidence'):
-        session.run(f'CREATE CONSTRAINT IF NOT EXISTS FOR (n:{label}) REQUIRE n.id IS UNIQUE').consume()
-    for m in mentions:
-        if reason := rejection(m):
+        session.run(f'CREATE CONSTRAINT IF NOT EXISTS FOR (node:{label}) REQUIRE node.id IS UNIQUE').consume()
+    for mention in mentions:
+        if reason := rejection(mention):
             print('Rejected:', reason)
         else:
-            session.execute_write(store, m)  # commit fact and evidence together
+            session.execute_write(store, mention)
 
 
-quote = 'Hilltop Library runs Map Night.'
-example = Mention(Chunk('demo.txt', 'line:1', quote),
-                  Candidate('Organization', 'Hilltop Library', 'RUNS', 'Project', 'Map Night', quote))
-other = replace(example, source=replace(example.source, locator='line:4'))
-invalid = replace(example, claim=replace(example.claim, quote='No such quote'))
+sample_quote = 'Hilltop Library runs Map Night.'
+first_mention = Mention(Chunk('demo.txt', 'line:1', sample_quote),
+                        Candidate('Organization', 'Hilltop Library', 'RUNS', 'Project', 'Map Night', sample_quote))
+second_mention = replace(first_mention, source=replace(first_mention.source, locator='line:4'))
+unquoted_claim = replace(first_mention, claim=replace(first_mention.claim, quote='No such quote'))
 
 
 def check_validation():
-    """Reject a wrong direction, empty name, invented predicate and invented quote."""
-    print('Sample input:', example)
-    assert rejection(example) is None
-    for change in [dict(subject_type='Project'), dict(subject=' '), dict(predicate='LENDS')]:
-        assert rejection(replace(example, claim=replace(example.claim, **change)))
-    assert rejection(invalid)
-    # Swap just the subject NAME. Can quote matching catch that mistake?
+    """Accept the sample claim; explain why each altered claim is invalid."""
+    print('Source text:', first_mention.source.text, '\nClaim:', first_mention.claim)
+    assert rejection(first_mention) is None, 'A valid mention should return None.'
+    for change in [dict(subject_type='Project'), dict(subject=' '), dict(predicate='LENDS'), dict(quote=42)]:
+        altered_claim = replace(first_mention.claim, **change)
+        reason = rejection(replace(first_mention, claim=altered_claim))
+        assert isinstance(reason, str) and reason.strip(), f'Expected a reason for {change!r}'
+    assert rejection(unquoted_claim), 'The quote is absent from the source.'
 
 
 def check_keys():
-    """Same assertion, different source line: predict which key changes."""
-    a, b = parameters(example), parameters(other)
-    if 'eid' not in a:
-        raise NotImplementedError('parameters: add the evidence id as eid')
-    assert a['fact'] == b['fact'] and a['eid'] != b['eid']
-    assert a == parameters(example)
+    """Check that two lines support one fact but have separate evidence IDs."""
+    first_values, second_values = parameters(first_mention), parameters(second_mention)
+    for values in (first_values, second_values):
+        if 'evidence_id' not in values:
+            raise NotImplementedError("parameters: add the 'evidence_id' entry to values")
+        assert json.loads(values['evidence_id']) == [values[key] for key in ('fact_key', 'document_name', 'locator', 'quote')]
+    assert first_values['fact_key'] == second_values['fact_key']
+    assert first_values['evidence_id'] != second_values['evidence_id']
 
 
 def check_database():
-    """Load two receipts for one arrow, then replay them on your practice DB."""
+    """After each load, expect one RUNS relationship and two source lines."""
     with practice_driver() as driver, driver.session(database='neo4j') as session:
-        for _ in range(2):
-            load(session, [example, other, invalid])
+        for load_number in (1, 2):
+            load(session, [first_mention, second_mention, unquoted_claim])
             row = session.run('''MATCH (:LabEntity:Organization {name:'Hilltop Library'})
-                -[r:RUNS]->(:LabEntity:Project {name:'Map Night'})
-                MATCH (e:LabEvidence {fact:r.fact})
-                RETURN count(DISTINCT r) AS arrows, collect(e.locator) AS places''').single()
-            assert row['arrows'] == 1 and sorted(row['places']) == ['line:1', 'line:4'], row
-            print('Map Night:', row.data())
+                -[relationship:RUNS]->(:LabEntity:Project {name:'Map Night'})
+                MATCH (evidence:LabEvidence {fact:relationship.fact})
+                RETURN count(DISTINCT relationship) AS relationships, collect(evidence.locator) AS locators''').single()
+            assert row['relationships'] == 1 and sorted(row['locators']) == ['line:1', 'line:4'], row
+            print(f'Load {load_number}:', row.data())
 
 
-def replay(path):
-    """Load a reviewed Lesson 05 preview; confirm its source addresses still resolve."""
+def replay(preview_path):
+    """Reload a Lesson 05 preview twice; reject stale sources and check for duplicates."""
     from lesson_03_reader import read
-    report = json.loads(path.read_text(encoding='utf-8'))
-    sources = {c.id: c for p in dataset_files(report['dataset']) for c in read(p)}
+    report = json.loads(preview_path.read_text(encoding='utf-8'))
+    sources = {chunk.id: chunk for path in dataset_files(report['dataset']) for chunk in read(path)}
     mentions = [unpack(row) for row in report['accepted']]
-    for m in mentions:
-        if sources.get(m.source.id) != m.source or rejection(m):
-            raise ValueError(f'Stale or invalid preview at {m.source.id}; regenerate it.')
+    for mention in mentions:
+        if sources.get(mention.source.id) != mention.source or rejection(mention):
+            raise ValueError(f'Stale or invalid preview at {mention.source.id}; regenerate it.')
     if not mentions:
         raise ValueError('Preview contains no accepted mentions; revisit Lesson 05.')
     with practice_driver() as driver, driver.session(database='neo4j') as session:
         counts = []
-        for _ in range(2):
+        for load_number in (1, 2):
             load(session, mentions)
-            counts.append(tuple(session.run(q).single()[0] for q in (
-                'MATCH (:LabEntity)-[r]->(:LabEntity) RETURN count(r)',
-                'MATCH (e:LabEvidence) RETURN count(e)')))
+            counts.append(tuple(session.run(query).single()[0] for query in (
+                'MATCH (:LabEntity)-[relationship]->(:LabEntity) RETURN count(relationship)',
+                'MATCH (evidence:LabEvidence) RETURN count(evidence)')))
+            print(f'Load {load_number} (relationships, evidence):', counts[-1])
         assert counts[0] == counts[1], f'Replay changed totals: {counts}'
-        print('Arrow and evidence totals after each load:', counts)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--db', action='store_true', help='Allow practice database writes')
     parser.add_argument('--preview', type=Path, help='Load a reviewed Lesson 05 JSON instead of demo data')
-    args = parser.parse_args()
-    if args.preview and not args.db:
+    options = parser.parse_args()
+    if options.preview and not options.db:
         parser.error('--preview requires --db')
-    if args.preview:
-        replay(args.preview)
-    elif args.db:
+    if options.preview:
+        replay(options.preview)
+    elif options.db:
         checkpoints(check_validation, check_keys, check_database)
     else:
         checkpoints(check_validation, check_keys)

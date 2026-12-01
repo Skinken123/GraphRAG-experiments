@@ -1,4 +1,4 @@
-"""Mission: catch a pipeline that finds the right fact with the wrong receipt."""
+"""Compare extracted facts and their source citations with your hand-checked answers."""
 import argparse
 import json
 from pathlib import Path
@@ -7,89 +7,100 @@ from lab_support import FIXTURES, checkpoints, unpack
 
 
 def score(predicted: set, expected: set) -> dict:
-    # TODO 1: use set operations. Return tp, extra, missing (sets), precision and
-    # recall (numbers). A zero denominator means None, not a perfect score.
-    raise NotImplementedError('score: separate hits, extras and misses')
+    """Return a dictionary with five keys. Do not print or change the input sets."""
+    # TODO 1: 'correct' = items in both sets; 'extra' = predicted only; 'missing' = expected only.
+    # 'precision' = number correct / number predicted. 'recall' = number correct / number expected.
+    # If a denominator is zero, return None for THAT fraction. Keep the three sets in the result.
+    # Example: predicted={'A','B'}, expected={'B'} -> correct={'B'}, extra={'A'}, missing=set(),
+    # precision=0.5, recall=1.0. Use the same function for facts and for citations.
+    raise NotImplementedError('score: return correct, extra, missing, precision and recall')
 
 
 def keys(mentions):
-    facts, receipts = set(), set()
-    for m in mentions:
-        facts.add(m.fact)
-        # TODO 2: add (fact, doc, locator, exact quote) to receipts.
-        raise NotImplementedError('keys: count two mentions separately from one fact')
-    return facts, receipts
+    """Return two sets: unique facts, then unique citations supporting those facts."""
+    facts, citations = set(), set()
+    for mention in mentions:
+        facts.add(mention.fact)  # tuple: (subject, predicate, object)
+        # TODO 2: replace the raise with ONE addition to citations. Add a tuple containing
+        # (mention.fact, source filename, source locator, exact quote), in that order.
+        # Read the filename/locator from mention.source; the quote comes from mention.claim.
+        raise NotImplementedError('keys: record the source citation for this mention')
+    return facts, citations
 
 
 def annotations(dataset):
-    # TODO 3: transcribe your own ground truth, NOT model predictions. Each row:
-    # (canonical subject, predicate, canonical object, TEXT fixture filename, line number).
-    # One row per supporting line, even when two lines describe the same arrow.
-    clinic = [
+    """Build the expected facts and citations from your notes, independent of any predictions."""
+    # TODO 3: edit the lists only. One row = one line of text that supports a fact.
+    # Each row holds (subject name, predicate, object name, text filename, 1-based line number).
+    # Example below: clinic-announcement.txt line 3 says Harbor Library runs the Fix-It Clinic.
+    # If another line says the same thing, add another row with the SAME fact and its own location.
+    clinic_rows = [
         ('Harbor Library', 'RUNS', 'Fix-It Clinic', 'clinic-announcement.txt', 3),
-        # Add the rest of your clinic mentions here (including the other RUNS receipt).
     ]
-    garden = []  # fill only after freezing the extractor
-    rows = garden if dataset == 'garden' else clinic
-    if rows is clinic and len(rows) == 1:
-        raise NotImplementedError('annotations: finish the clinic list from your notes')
+    garden_rows = []  # fill after you've finished tuning the extractor on the clinic documents
+    rows = garden_rows if dataset == 'garden' else clinic_rows
+    if rows is clinic_rows and len(rows) == 1:
+        raise NotImplementedError('annotations: add the remaining clinic source lines from your notes')
     if not rows:
-        raise NotImplementedError(f'annotations: add your {dataset} gold rows')
-    facts, receipts = set(), set()
-    for s, p, o, doc, n in rows:
-        quote = (FIXTURES / doc).read_text(encoding='utf-8').splitlines()[n-1]
-        locator = f'line:{n}'
-        if dataset == 'pdf' and doc == 'clinic-update.txt':
-            doc, locator = 'clinic-update.pdf', 'page:1'  # supplied one-page equivalent
-        fact = s, p, o
+        raise NotImplementedError(f'annotations: add the expected source lines for {dataset}')
+    # Provided: translate your line references into the same keys that keys() returns.
+    facts, citations = set(), set()
+    for subject_name, predicate, object_name, document_name, line_number in rows:
+        quote = (FIXTURES / document_name).read_text(encoding='utf-8').splitlines()[line_number - 1]
+        locator = f'line:{line_number}'
+        if dataset == 'pdf' and document_name == 'clinic-update.txt':
+            document_name, locator = 'clinic-update.pdf', 'page:1'
+        fact = subject_name, predicate, object_name
         facts.add(fact)
-        receipts.add((fact, doc, locator, quote))
-    return facts, receipts
+        citations.add((fact, document_name, locator, quote))
+    return facts, citations
 
 
 def check_score():
-    """Score two hits, one extra prediction and two missed answers."""
+    """Check both the individual items and the two fractions, including empty inputs."""
     predicted, expected = set('abc'), set('abde')
     print('Predicted:', sorted(predicted), 'expected:', sorted(expected))
-    assert score(predicted, expected) == dict(tp=set('ab'), extra={'c'}, missing=set('de'),
+    assert score(predicted, expected) == dict(correct=set('ab'), extra={'c'}, missing=set('de'),
                                               precision=2/3, recall=1/2)
-    assert score(set(), set())['precision'] is None and score(set(), set())['recall'] is None
+    assert score(set(), {'a'})['precision'] is None and score(set(), {'a'})['recall'] == 0
+    assert score({'a'}, set())['precision'] == 0 and score({'a'}, set())['recall'] is None
 
 
-def check_receipts():
-    """Replay a mention, then move its locator. Which score should change?"""
-    from lesson_04_writer import example, other
-    f, r = keys([example, example, other])
-    gold_f, gold_r = keys([example])
-    assert len(f) == 1 and len(r) == 2
-    assert score(f, gold_f)['precision'] == 1 and score(r, gold_r)['precision'] == 0.5
+def check_citations():
+    """A repeated mention counts once. An extra source line changes citation precision only."""
+    from lesson_04_writer import first_mention, second_mention
+    predicted_facts, predicted_citations = keys([first_mention, first_mention, second_mention])
+    expected_facts, expected_citations = keys([first_mention])
+    assert len(predicted_facts) == 1 and len(predicted_citations) == 2
+    assert score(predicted_facts, expected_facts)['precision'] == 1
+    assert score(predicted_citations, expected_citations)['precision'] == 0.5
 
 
-def compare(paths):
+def compare(report_paths):
     dataset = None
-    for path in paths:
-        data = json.loads(path.read_text(encoding='utf-8'))
-        if dataset and dataset != data['dataset']:
+    for path in report_paths:
+        report = json.loads(path.read_text(encoding='utf-8'))
+        if dataset and dataset != report['dataset']:
             raise ValueError('Compare tracks on the same dataset; score a PDF substitution separately.')
-        dataset = data['dataset']
-        predicted = keys(unpack(row) for row in data['accepted'])
-        gold = annotations(dataset)
-        print(f"\n{path.name}: model={data['model']}, {data['seconds']:.2f}s, "
-              f"{len(data['calls'])} calls, {len(data['rejected'])} rejections")
-        for kind, got, wanted in zip(('facts', 'receipts'), predicted, gold):
-            result = score(got, wanted)
-            print(kind, 'precision:', result['precision'], 'recall:', result['recall'])
+        dataset = report['dataset']
+        predicted_sets = keys(unpack(row) for row in report['accepted'])
+        expected_sets = annotations(dataset)
+        print(f"\n{path.name}: model={report['model']}, {report['seconds']:.2f}s, "
+              f"{len(report['calls'])} calls, {len(report['rejected'])} rejections")
+        for category, predicted, expected in zip(('facts', 'citations'), predicted_sets, expected_sets):
+            result = score(predicted, expected)
+            print(category, 'precision:', result['precision'], 'recall:', result['recall'])
             print('  extra:', sorted(result['extra']), '\n  missing:', sorted(result['missing']))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', type=Path, nargs='*')
-    args = parser.parse_args()
-    if args.reports:
+    options = parser.parse_args()
+    if options.reports:
         def check_reports():
             """Compare the saved predictions with your hand annotations."""
-            compare(args.reports)
-        checkpoints(check_score, check_receipts, check_reports)
+            compare(options.reports)
+        checkpoints(check_score, check_citations, check_reports)
     else:
-        checkpoints(check_score, check_receipts)
+        checkpoints(check_score, check_citations)

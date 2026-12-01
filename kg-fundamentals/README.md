@@ -14,8 +14,8 @@ The first run prints three lines from a real fixture and stops at `text_chunks`.
 | [01 · Local Neo4j](01-local-neo4j.md) | Start your practice database |
 | [02 · Model the graph](02-model-the-graph.md) | Sketch the clinic and build a small slice |
 | [03 · Reader](03-read-documents.md) | Give a line of text and a page of PDF stable addresses |
-| [04 · Writer](04-write-to-neo4j.md) | Load one arrow twice without losing either receipt |
-| [05 · Extractors](05-extraction-tracks.md) | Try a rule, a model reply, then a selective fallback |
+| [04 · Writer](04-write-to-neo4j.md) | Validate a proposed relationship, then save it with both source citations |
+| [05 · Extractors](05-extraction-tracks.md) | Extract claims with rules, a model, or a model called only when rules miss |
 | [06 · Scoreboard](06-compare-results.md) | Find a missed fact and a misplaced quote |
 | [07 · Query lab](07-query-your-graph.md) | Trace a two-hop answer back to the documents |
 
