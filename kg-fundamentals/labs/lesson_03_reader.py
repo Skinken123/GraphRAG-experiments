@@ -8,23 +8,43 @@ from lab_support import Chunk, FIXTURES, checkpoints
 
 def text_chunks(path: Path) -> list[Chunk]:
     lines = path.read_text(encoding='utf-8').splitlines()
-    # TODO 1: enumerate BEFORE skipping blank lines. Keep the original nonblank text.
-    # One example result: Chunk(path.name, 'line:1', lines[0]).
-    raise NotImplementedError('text_chunks: give every nonblank line an address')
+    chunk_list = []
+    for i, line in enumerate(lines, start=1):
+        if line:
+            chunk_list.append(Chunk(path.name, f"line:{i}", line))
+
+    #for chunk in chunk_list:
+     #   print(f"{chunk.doc, chunk.locator, chunk.text}")
+
+    return chunk_list
 
 
 def pdf_chunks(path: Path) -> list[Chunk]:
     pages = PdfReader(path).pages
-    # TODO 2: enumerate pages from 1. Use page.extract_text(); never invent OCR text.
-    # If a page has no selectable text, raise ValueError naming its page.
-    raise NotImplementedError('pdf_chunks: emit one Chunk per selectable page')
+    chunk_list = []
+    for i, page in enumerate(pages, start=1):
+        text = page.extract_text()
+        if text.strip():
+            chunk_list.append(Chunk(path.name, f"page:{i}", text))
+        else:
+            raise ValueError(f"Page {i} has no selectable text")
+
+    return chunk_list
 
 
 def read(path: Path) -> list[Chunk]:
     readers = {'.txt': text_chunks, '.pdf': pdf_chunks}
-    # TODO 3: dispatch by suffix. Raise ValueError with filename for unsupported/empty
-    # inputs. Let file and parser errors surface rather than silently returning [].
-    raise NotImplementedError('read: choose a reader and reject empty results')
+
+    if path.suffix not in (".txt", ".pdf"):
+        raise ValueError(f"Unsupported file type {path.name}")
+
+    chunker = readers[path.suffix]
+    list = chunker(path)
+    
+    if not list:
+        raise ValueError(f"Empty file {path.name}") 
+
+    return list
 
 
 def check_lines():
