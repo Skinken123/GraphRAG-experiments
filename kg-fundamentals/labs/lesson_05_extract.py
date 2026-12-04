@@ -13,34 +13,61 @@ def rules(source_line: str) -> list[Candidate]:
     runs_match = re.fullmatch(r'(.+) runs the (.+)\.', source_line)
     if runs_match:
         return [Candidate('Organization', runs_match[1], 'RUNS', 'Project', runs_match[2], source_line)]
-    # TODO 1: add patterns BEFORE return []. Use the captured names, not the sample names.
-    # 'Eli Park volunteers on the Map Night.' -> Person: Eli Park, VOLUNTEERS_AT, Project: Map Night
-    # 'The Map Night meets at Oak Hall.'      -> Project: Map Night, MEETS_AT, Place: Oak Hall
-    # In both cases the quote is the entire unchanged source_line. Later, add wording
-    # from clinic-update.txt that describes these same three relationships. Skip future plans.
+
+    volunteer_match = re.fullmatch(r'(.+) volunteers on the (.+)\.', source_line)
+    if volunteer_match:
+        return [Candidate('Person', volunteer_match[1], 'VOLUNTEERS_AT', 'Project', volunteer_match[2], source_line)]
+ 
+    meets_match = re.fullmatch(r'The (.+) meets at (.+)\.', source_line)
+    if meets_match:
+        return [Candidate('Project', meets_match[1], 'MEETS_AT', 'Place', meets_match[2], source_line)]
+
     return []
 
 
 def decode(model_reply: str) -> list[Candidate]:
     """Convert JSON text into Candidate objects. Bad reply structure must raise ValueError."""
-    # TODO 2: parse model_reply with json.loads. Expect a list, not a single dictionary.
-    # Each item must be a dictionary with exactly these string-valued keys:
-    # subject_type, subject, predicate, object_type, object, quote. Build one Candidate per item.
-    # '[]' -> []; '[{}]' -> ValueError. Do NOT silently drop malformed items.
-    # Lesson 04's rejection() checks the graph schema and quotes later; don't repeat that here.
-    raise NotImplementedError('decode: validate the JSON structure and return the list of candidates')
+    parsed_reply = json.loads(model_reply)
+    if not isinstance(parsed_reply, list):
+        raise ValueError("No list")
+
+    candidates = []
+    expected_keys = {"subject_type", "subject", "predicate", "object_type", "object", "quote"}
+
+    for item in parsed_reply:
+        if not isinstance(item, dict):
+            raise ValueError("Each candidate must be a JSON object")
+        if set(item) != expected_keys:
+            raise ValueError("Candidate has missing or unexpected fields")
+        if not all(isinstance(value, str) for value in item.values()):
+            raise ValueError("Every candidate field must be a string")
+
+        candidates.append(Candidate(**item))
+
+    return candidates
 
 
-def extract(track: str, source_line: str, document_text: str,
-            ask_model: Callable[[str, str], str]) -> list[Candidate]:
+def extract(track: str, source_line: str, document_text: str, ask_model: Callable[[str, str], str]) -> list[Candidate]:
     """Choose how to extract claims about source_line. document_text is context, not another input to scan."""
-    # TODO 3: implement the three modes. ask_model(source_line, document_text) returns JSON TEXT.
-    # 'rules': return the rules result; never call the model.
-    # 'llm':   skip rules; call the model once and decode its reply.
-    # 'hybrid': try rules first. If they found anything, return it without a model call.
-    #           If nothing matched, skip titles (for these fixtures: lines not ending in '.').
-    #           Otherwise call the model once and decode the reply. A skipped line returns [].
-    raise NotImplementedError('extract: return candidates for the selected track')
+    if track == "rules":
+        return rules(source_line=source_line)
+    elif track == "llm":
+        llm_result = ask_model(source_line, document_text)
+        return decode(llm_result)
+        
+    elif track == "hybrid":
+        rule_candidates = rules(source_line=source_line)
+        if rule_candidates: # for a list this checks that there is at least one item
+            return rule_candidates
+
+        if source_line.endswith("."):
+            llm_result = ask_model(source_line, document_text)
+            return decode(llm_result)
+
+        return []
+    else:
+        raise ValueError("Track needs to be: rules, llm or hybrid")
+
 
 
 def check_rules():
