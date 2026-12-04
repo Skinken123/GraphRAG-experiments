@@ -2,7 +2,9 @@
 import argparse
 import json
 from dataclasses import replace
+from typing import LiteralString
 from pathlib import Path
+from neo4j import ManagedTransaction
 
 from lab_support import Candidate, Chunk, Mention, checkpoints, dataset_files, practice_driver, unpack
 
@@ -14,17 +16,27 @@ SCHEMA = {'RUNS': ('Organization', 'Project'), 'VOLUNTEERS_AT': ('Person', 'Proj
 def rejection(mention: Mention) -> str | None:
     """Return None if the claim passes every check; otherwise return a reason string."""
     claim = mention.claim
-    # A Mention pairs a proposed relationship (claim) with the Chunk it came from (source).
-    # TODO 1: replace the raise below. Don't raise an exception for an invalid claim.
-    #   1. Check all six Candidate fields: subject_type, subject, predicate, object_type,
-    #      object, quote. Each must be a string with at least one non-whitespace character.
-    #   2. Is claim.predicate a key in SCHEMA? If not, return e.g. 'unknown predicate'.
-    #   3. Compare (claim.subject_type, claim.object_type) to SCHEMA[claim.predicate].
-    #      For RUNS, Organization -> Project is valid; Project -> Organization is not.
-    #   4. Is claim.quote an exact substring of mention.source.text? Don't strip the quote
-    #      for this check. If it isn't there, return e.g. 'quote not found in source'.
-    # Return None only after all four checks pass. No database or printing here.
-    raise NotImplementedError('rejection: return a reason for the first failed check, or None')
+
+    fields = ("subject_type", "subject", "predicate", "object_type", "object", "quote")
+    for field in fields:
+        value = getattr(claim, field)
+
+        if not isinstance(value, str) or not value.strip():
+            return f"Invalid candidate field: {field}"
+    
+    try:
+        expected_subject_object = SCHEMA[claim.predicate]
+    except KeyError:
+        return "Unknown predicate"
+    
+    if (claim.subject_type, claim.object_type) != expected_subject_object:
+        return "Invalid subject -> object combination"
+    
+    if claim.quote not in mention.source.text:
+        return "Quote not found in source chunk text"
+
+    return None
+
 
 
 def parameters(mention: Mention) -> dict:
@@ -35,28 +47,39 @@ def parameters(mention: Mention) -> dict:
                   object_id=f'{claim.object_type}:{claim.object}',
                   subject_name=claim.subject, object_name=claim.object, fact_key=fact_key,
                   document_name=mention.source.doc, locator=mention.source.locator, quote=claim.quote)
-    # TODO 2: add one entry named 'evidence_id' before returning values. Its value must be
-    # a JSON string encoding [fact_key, document_name, locator, quote] from this dictionary.
-    # Same claim on line:1 and line:4 -> same fact_key, different evidence_id values.
+
+    data = [fact_key, mention.source.doc, mention.source.locator, claim.quote]
+    values["evidence_id"] = json.dumps(data)
     return values
 
 
-def store(transaction, mention: Mention):
+def store(transaction: ManagedTransaction, mention: Mention):
     """Save ONE validated mention using the supplied transaction. Return nothing."""
     claim = mention.claim
     subject_type, object_type = SCHEMA[claim.predicate]
-    query = f'''
+    # Double curly braces = put actual curly braces not substitute for a variable
+    # $subject_id and $subject_name are Cypher query parameters 
+    # the query is executed with a transaction that provides parameters to Neo4j and Neo4j 
+    # binds the parameters to their corresponding values during execution rather than 
+    # performing textual string replacement.
+    query: LiteralString = f'''
         MERGE (subject:LabEntity:{subject_type} {{id: $subject_id}}) SET subject.name = $subject_name
-        // TODO 3a: repeat the line above for the object node. Use {object_type}, $object_id, $object_name.
-        // TODO 3b: MERGE a relationship of type {claim.predicate} FROM subject TO object.
-        // Give the relationship a variable name, then SET its fact property to $fact_key.
-        // TODO 3c: MERGE a LabEvidence node by id = $evidence_id. SET its fact, doc, locator,
-        // and quote properties from $fact_key, $document_name, $locator, and $quote.
+        MERGE (object:LabEntity:{object_type} {{id: $object_id}}) SET object.name = $object_name
+        MERGE (subject)-[r:{claim.predicate}]->(object) SET r.fact = $fact_key
+        MERGE (node:LabEvidence {{id: $evidence_id}}) 
+        SET node.fact = $fact_key, node.doc = $document_name, node.locator = $locator, node.quote = $quote
     '''
+
+        # TODO 3a: repeat the line above for the object node. Use {object_type}, $object_id, $object_name.
+        # TODO 3b: MERGE a relationship of type {claim.predicate} FROM subject TO object.
+        # Give the relationship a variable name, then SET its fact property to $fact_key.
+
+        # TODO 3c: MERGE a LabEvidence node by id = $evidence_id. SET its fact, doc, locator,
+        # and quote properties from $fact_key, $document_name, $locator, and $quote.
+
     # Keep labels/types in the f-string (already validated); keep all data in $parameters.
     # In the Python source, use double braces around Cypher property maps, as above.
-    # Delete the raise when the query is ready. The next line executes all clauses together.
-    raise NotImplementedError('store: complete the object, relationship and evidence clauses')
+
     transaction.run(query, parameters(mention)).consume()
 
 
