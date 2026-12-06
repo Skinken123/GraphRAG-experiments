@@ -8,4 +8,8 @@ Open [`lesson_05_extract.py`](labs/lesson_05_extract.py). From `kg-fundamentals/
 
 **Try real files:** run `python lesson_05_extract.py --track rules` and open `../work/lab-output/clinic-rules.json`. Compare `accepted` with the clinic update. Pick one missed paraphrase, add a pattern, and rerun. Don't treat a proposed move as a current venue. [Regex groups](https://docs.python.org/3/library/re.html#match-objects)
 
-**Optional live runs:** set `OPENAI_API_KEY` (and `OPENAI_BASE_URL` for a compatible local endpoint). Use `--track llm --model YOUR_MODEL`, then `--track hybrid --model YOUR_MODEL`. These send fixture text to the configured endpoint and may cost money. Each run replaces that dataset/track's preview; copy it first if comparing versions. [Provided runner and prompt](labs/extraction_run.py)
+**Optional live runs:** put `OPENAI_API_KEY=your-key-here` in the repository-root `.env` next to `requirements.txt` (the same file as the earlier tutorials). If it’s already there, reuse it. Don’t commit the key or change the Neo4j settings in `work/.env`.
+
+From `kg-fundamentals/labs`, run `python lesson_05_extract.py --track hybrid --model gpt-4o-mini` (or another Chat Completions model you can access). Switch `hybrid` to `llm` to send every nonblank line. These modes send fixture text and may cost money. Offline checkpoints and `--track rules` do not use the key.
+
+The file-based key goes directly to OpenAI. An `OPENAI_API_KEY` already set in your shell takes precedence; for a compatible endpoint, set both the key and `OPENAI_BASE_URL` in the shell. Each run replaces that dataset/track’s preview; copy it first if comparing versions. [Provided runner and prompt](labs/extraction_run.py)

@@ -2,21 +2,35 @@
 import argparse
 from dataclasses import asdict, replace
 import json
+import os
 from time import perf_counter
 
-from lab_support import Candidate, Mention, OUTPUT, checkpoints, dataset_files
+from lab_support import COURSE, Candidate, Mention, OUTPUT, checkpoints, dataset_files
 from lesson_03_reader import read
 from lesson_04_writer import rejection, SCHEMA
+
+
+def live_client():
+    """Use explicit shell settings first; otherwise use the tutorials' repo-root .env key."""
+    from dotenv import dotenv_values
+    from openai import OpenAI
+
+    if os.environ.get('OPENAI_API_KEY'):
+        return OpenAI(max_retries=0)  # preserves OPENAI_BASE_URL for compatible endpoints
+
+    settings = dotenv_values(COURSE.parent / '.env', interpolate=False)
+    api_key = settings.get('OPENAI_API_KEY')
+    if not api_key:
+        raise SystemExit('Live runs need OPENAI_API_KEY in the repository-root .env or your shell.')
+    # Never send the tutorials' file-based key to an endpoint inherited from another project.
+    return OpenAI(api_key=api_key, base_url='https://api.openai.com/v1', max_retries=0)
 
 
 # Live adapter: only used with an explicit --model. Edit the prompt and compare runs.
 def run(options, extract):
     start = perf_counter()
     calls, accepted, rejected = [], [], []
-    client = None
-    if options.model:
-        from openai import OpenAI
-        client = OpenAI(max_retries=0)  # OPENAI_API_KEY; optional OPENAI_BASE_URL
+    client = live_client() if options.model else None
 
     def ask_model(line, context):
         calls.append({'unit': line, 'reason': 'unmatched' if options.track == 'hybrid' else 'llm-first'})
