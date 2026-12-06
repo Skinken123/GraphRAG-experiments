@@ -15,26 +15,37 @@ SAMPLE_QUERY = 'MATCH (project_node:LabEntity:Project {name: $project}) RETURN p
 # Example input: {'project': 'Fix-It Clinic'}
 # Expected rows (either order): [{'person': 'Jon Bell'}, {'person': 'Maya Chen'}]
 # Input {'project': 'Unknown project'} -> [] (no rows).
-PEOPLE = None
+PEOPLE = """
+MATCH (p:LabEntity:Person)-[:VOLUNTEERS_AT]->(:LabEntity:Project {name:$project})
+RETURN DISTINCT p.name AS person
+"""
 
 # TODO 2: input $project. Follow the project's outgoing MEETS_AT relationship to a Place.
 # Return its name in a column named venue.
 # Example input: {'project': 'Fix-It Clinic'}
 # Expected rows: [{'venue': 'Pier Hall'}]
-PLACE = None
+PLACE = """
+MATCH (:LabEntity:Project {name:$project})-[:MEETS_AT]->(p:LabEntity:Place)
+RETURN p.name as venue
+"""
 
 # TODO 3: input $project. Match the same people as TODO 1, but count DISTINCT people
 # instead of listing their names.
 # Example input: {'project': 'Fix-It Clinic'}
 # Expected rows: [{'people': 2}]  (one row containing a number, not two name rows)
-COUNT = None
+COUNT = """
+MATCH (p:LabEntity:Person)-[:VOLUNTEERS_AT]->(:LabEntity:Project {name:$project})
+RETURN count(DISTINCT p) AS people
+"""
 
 # TODO 4: input $person (volunteer name). Match Person -> VOLUNTEERS_AT -> Project and
 # Organization -> RUNS -> that SAME Project. Return the project and organization names
 # AS project and operator. Give each relationship a name so you can read its .fact key.
+
 # Match a LabEvidence node for EACH relationship: evidence.fact must equal relationship.fact.
 # Return the two evidence nodes AS volunteer_evidence and operator_evidence, respectively.
 # Each row now answers 'who runs this person's project?' AND cites a source for both steps.
+
 # Example input: {'person': 'Jon Bell'} on the completed PDF dataset.
 # Let volunteer_note be the LabEvidence node for "Jon Bell joined the Fix-It Clinic team as a volunteer."
 # (clinic-update.pdf, page:1). The RUNS fact has two evidence nodes: announcement_note
@@ -44,7 +55,13 @@ COUNT = None
 #   'volunteer_evidence': volunteer_note, 'operator_evidence': announcement_note},
 #  {'project': 'Fix-It Clinic', 'operator': 'Harbor Library',
 #   'volunteer_evidence': volunteer_note, 'operator_evidence': update_note}]
-CITED_PATH = None
+CITED_PATH = """
+MATCH (pe:LabEntity:Person {name: $person})-[v:VOLUNTEERS_AT]->(p:LabEntity:Project)
+MATCH (o:LabEntity:Organization)-[r:RUNS]->(p)
+MATCH (lab:LabEvidence) WHERE lab.fact = v.fact
+MATCH (lab2:LabEvidence) WHERE lab2.fact = r.fact
+RETURN p.name AS project, o.name AS operator, lab AS volunteer_evidence, lab2 AS operator_evidence
+"""
 
 
 def query(session, cypher, **parameters):
