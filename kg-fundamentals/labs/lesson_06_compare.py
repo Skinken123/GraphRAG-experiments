@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lab_support import FIXTURES, checkpoints, unpack
+from lab_support import FIXTURES, checkpoints, unpack, Mention
 
 
 def score(predicted: set, expected: set) -> dict:
@@ -11,20 +11,47 @@ def score(predicted: set, expected: set) -> dict:
     # TODO 1: 'correct' = items in both sets; 'extra' = predicted only; 'missing' = expected only.
     # 'precision' = number correct / number predicted. 'recall' = number correct / number expected.
     # If a denominator is zero, return None for THAT fraction. Keep the three sets in the result.
-    # Example: predicted={'A','B'}, expected={'B'} -> correct={'B'}, extra={'A'}, missing=set(),
-    # precision=0.5, recall=1.0. Use the same function for facts and for citations.
-    raise NotImplementedError('score: return correct, extra, missing, precision and recall')
+    # Each call compares just ONE kind of item (facts OR citations), not whole JSON reports.
+
+    # Example input:  score(predicted={'Maya', 'Eli'}, expected={'Maya', 'Jon', 'Leila'})
+    # Expected return (one dict): {'correct': {'Maya'}, 'extra': {'Eli'}, 'missing': {'Jon', 'Leila'},'precision': 1/2, 'recall': 1/3}
+    # Empty-input example: score(set(), {'Jon'}) 
+    # returns {'correct': set(), 'extra': set(),'missing': {'Jon'}, 'precision': None, 'recall': 0.0}.
+
+    correct = predicted.intersection(expected)
+    extra = predicted.difference(expected)
+    missing = expected.difference(predicted)
+
+    if predicted == set():
+        precision = None
+    else:
+        precision = len(correct)/len(predicted)
+
+    if expected == set():
+        recall = None
+    else:
+        recall = len(correct)/len(expected)
+
+    return_dict = {"correct": correct, "extra": extra, "missing": missing, "precision": precision, "recall": recall}
+    return return_dict
 
 
-def keys(mentions):
+def keys(mentions: set[Mention]):
     """Return two sets: unique facts, then unique citations supporting those facts."""
     facts, citations = set(), set()
-    for mention in mentions:
-        facts.add(mention.fact)  # tuple: (subject, predicate, object)
-        # TODO 2: replace the raise with ONE addition to citations. Add a tuple containing
-        # (mention.fact, source filename, source locator, exact quote), in that order.
-        # Read the filename/locator from mention.source; the quote comes from mention.claim.
-        raise NotImplementedError('keys: record the source citation for this mention')
+    for mention in mentions: 
+        # citation: (mention.fact, source filename, source locator, exact quote), 
+        # fact: ('Hilltop Library', 'RUNS', 'Map Night')
+
+        # Example input: keys([first_mention, first_mention, second_mention]) from Lesson 04's demo.
+        # Both mention the fact = ('Hilltop Library', 'RUNS', 'Map Night') with the same
+        # quote = 'Hilltop Library runs Map Night.' but on lines 1 and 4 of demo.txt.
+
+        # Expected return (a tuple of two sets):
+        # ({fact}, {(fact, 'demo.txt', 'line:1', quote), (fact, 'demo.txt', 'line:4', quote)})
+        facts.add(mention.fact)
+        citations.add((mention.fact, mention.source.doc, mention.source.locator, mention.claim.quote))
+
     return facts, citations
 
 
@@ -32,8 +59,14 @@ def annotations(dataset):
     """Build the expected facts and citations from your notes, independent of any predictions."""
     # TODO 3: edit the lists only. One row = one line of text that supports a fact.
     # Each row holds (subject name, predicate, object name, text filename, 1-based line number).
-    # Example below: clinic-announcement.txt line 3 says Harbor Library runs the Fix-It Clinic.
     # If another line says the same thing, add another row with the SAME fact and its own location.
+    # Example input: annotations('clinic') when your list contains ONLY these two annotations:
+    #   ('Harbor Library', 'RUNS', 'Fix-It Clinic', 'clinic-announcement.txt', 3)
+    #   ('Harbor Library', 'RUNS', 'Fix-It Clinic', 'clinic-update.txt', 3)
+    # Expected return, writing fact = ('Harbor Library', 'RUNS', 'Fix-It Clinic') for short:
+    # ({fact}, {(fact, 'clinic-announcement.txt', 'line:3', 'Harbor Library runs the Fix-It Clinic.'),
+    #           (fact, 'clinic-update.txt', 'line:3', 'The Fix-It Clinic is operated by Harbor Library.')})
+    # Your finished list will include the other clinic facts too.
     clinic_rows = [
         ('Harbor Library', 'RUNS', 'Fix-It Clinic', 'clinic-announcement.txt', 3),
     ]

@@ -12,15 +12,21 @@ SAMPLE_QUERY = 'MATCH (project_node:LabEntity:Project {name: $project}) RETURN p
 
 # TODO 1: input $project (project name). Find Person nodes connected by VOLUNTEERS_AT
 # to that Project. Return one row per DISTINCT volunteer name, in a column named person.
-# Example row: {'person': 'Jon Bell'}. An unknown project should produce no rows.
+# Example input: {'project': 'Fix-It Clinic'}
+# Expected rows (either order): [{'person': 'Jon Bell'}, {'person': 'Maya Chen'}]
+# Input {'project': 'Unknown project'} -> [] (no rows).
 PEOPLE = None
 
 # TODO 2: input $project. Follow the project's outgoing MEETS_AT relationship to a Place.
-# Return its name in a column named venue. Expected: [{'venue': 'Pier Hall'}].
+# Return its name in a column named venue.
+# Example input: {'project': 'Fix-It Clinic'}
+# Expected rows: [{'venue': 'Pier Hall'}]
 PLACE = None
 
 # TODO 3: input $project. Match the same people as TODO 1, but count DISTINCT people
-# instead of listing their names. Expected: one row, {'people': 2}.
+# instead of listing their names.
+# Example input: {'project': 'Fix-It Clinic'}
+# Expected rows: [{'people': 2}]  (one row containing a number, not two name rows)
 COUNT = None
 
 # TODO 4: input $person (volunteer name). Match Person -> VOLUNTEERS_AT -> Project and
@@ -29,6 +35,15 @@ COUNT = None
 # Match a LabEvidence node for EACH relationship: evidence.fact must equal relationship.fact.
 # Return the two evidence nodes AS volunteer_evidence and operator_evidence, respectively.
 # Each row now answers 'who runs this person's project?' AND cites a source for both steps.
+# Example input: {'person': 'Jon Bell'} on the completed PDF dataset.
+# Let volunteer_note be the LabEvidence node for "Jon Bell joined the Fix-It Clinic team as a volunteer."
+# (clinic-update.pdf, page:1). The RUNS fact has two evidence nodes: announcement_note
+# (clinic-announcement.txt, line:3) and update_note (clinic-update.pdf, page:1).
+# Expected rows (either order; the note names stand for whole nodes, not strings):
+# [{'project': 'Fix-It Clinic', 'operator': 'Harbor Library',
+#   'volunteer_evidence': volunteer_note, 'operator_evidence': announcement_note},
+#  {'project': 'Fix-It Clinic', 'operator': 'Harbor Library',
+#   'volunteer_evidence': volunteer_note, 'operator_evidence': update_note}]
 CITED_PATH = None
 
 
