@@ -43,3 +43,7 @@
 
 # 4.
 # What type of database will we use to store documents like images, c files etc?
+
+# 5.
+# All Canvas pages fetched are returened as HTML and converted to markdown/json and then chunked through the md_chunking.py file (with some extra metadata additions)
+# skipping the entire docling pipeline and getting directly chunked. It is only the saved file links which are fetched seperatly that go through the docling pipeline
